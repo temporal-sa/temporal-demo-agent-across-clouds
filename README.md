@@ -2,9 +2,17 @@
 
 A streaming release-operations agent built with Google ADK and Temporal that calls tools inside AWS and GCP, survives cloud service outages mid-run, and pauses for human Release Approval inside one durable Workflow.
 
+## The scenario
+
+Before a streaming platform launches a film or series (**Title**) in a country (**Territory** such as `US`, `UK`, `DE`, `JP`, or `BR`), release operations runs a launch-readiness review across systems that sit in different clouds:
+
+1. Check content supply-chain and legal clearance in **AWS**. Release ops verifies whether localized 4K masters, dubs, and subtitles (**Master Assets**) have passed QC and whether the platform holds streaming rights (**Rights Clearance**) on the target date or faces a theatrical exclusivity holdback.
+2. Forecast viewer demand in **GCP**. Release ops checks pre-launch watchlist additions and trailer completion (**Audience Demand**) alongside opening-week benchmarks for similar titles in that genre and territory (**Comparable Performance**) to prioritize launches.
+3. Require human sign-off before committing the launch in **AWS**. An AI agent proposes a **Release Schedule** covering only cleared, QC-passed territories, then pauses for an operator's **Release Approval** before writing the schedule.
+
 ## The problem
 
-Enterprise AI agents often need private data in more than one cloud. A streaming release team keeps Title catalog, Master Asset, and Rights Clearance records inside AWS while Audience Demand and Comparable Performance analytics live in GCP. Without Temporal, letting one agent call tools in both clouds forces teams to expose private APIs across clouds, wire VPNs or cross-cloud gateways, and build custom checkpoint tables so downstream outages or human approval waits do not wipe out the agent's in-flight reasoning.
+Enterprise AI agents often need private data in more than one cloud, just like the AWS content/rights and GCP analytics split above. Without Temporal, letting one agent call tools in both clouds forces teams to expose private APIs across clouds, wire VPNs or cross-cloud gateways, and build custom checkpoint tables so downstream outages or human approval waits do not wipe out the agent's in-flight reasoning.
 
 ## What's in it
 
