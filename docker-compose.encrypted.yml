@@ -1,0 +1,36 @@
+# Local overlay for `make demo-encrypted`: mounts a generated ML-KEM-768 seed
+# into all three components and points local Temporal UI at web's /codec server.
+# CODEC_SERVER_ALLOW_INSECURE_LOCAL is set only here because local start-dev UI
+# has no Temporal Cloud JWT issuer; hosted deployments enforce JWT validation.
+services:
+  temporal:
+    command: >-
+      server start-dev
+      --ip 0.0.0.0
+      --ui-port 8233
+      --ui-ip 0.0.0.0
+      --ui-codec-endpoint http://localhost:8080/codec
+      --log-level warn
+
+  aws-worker:
+    environment:
+      PAYLOAD_ENCRYPTION_SEED_FILE: /run/secrets/mlkem768.seed
+      PAYLOAD_ENCRYPTION_KEY_ID: mlkem768-local
+    volumes:
+      - ./.run/mlkem768.seed:/run/secrets/mlkem768.seed:ro
+
+  gcp-worker:
+    environment:
+      PAYLOAD_ENCRYPTION_SEED_FILE: /run/secrets/mlkem768.seed
+      PAYLOAD_ENCRYPTION_KEY_ID: mlkem768-local
+    volumes:
+      - ./.run/mlkem768.seed:/run/secrets/mlkem768.seed:ro
+
+  web:
+    environment:
+      PAYLOAD_ENCRYPTION_SEED_FILE: /run/secrets/mlkem768.seed
+      PAYLOAD_ENCRYPTION_KEY_ID: mlkem768-local
+      CODEC_SERVER_CORS_ORIGIN: http://localhost:8233
+      CODEC_SERVER_ALLOW_INSECURE_LOCAL: "true"
+    volumes:
+      - ./.run/mlkem768.seed:/run/secrets/mlkem768.seed:ro

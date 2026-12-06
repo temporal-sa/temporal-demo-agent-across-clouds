@@ -29,6 +29,7 @@ Design contract for onboarding `agent-across-clouds` to `tmprl-demo.cloud` (`tem
    - `POST /api/inquiries/{id}/approval` → deliver **Release Approval** via Temporal Update (returns updated inquiry view)
    - `POST /api/faults` → toggle AWS Rights or GCP Audience downstream service outage via Signal-With-Start
    - `POST /api/reset` → clear session outages and active session list
+   - `POST /codec/{decode,encode,download}` → optional Temporal Codec Server (active when encryption or S3 external storage is enabled; enforces Temporal Cloud JWTs via JWKS and `X-Namespace` authorization)
 
 7. **Temporal configuration and credential flow.**
    Every process loads Temporal client options with `envconfig.LoadClientOptions(envconfig.LoadClientOptionsRequest{DisableFile: true})`, reading `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY`, and `TEMPORAL_TLS*` (or mTLS cert files via standard envconfig). `web` receives `TEMPORAL_UI_URL` to construct Temporal UI deep links without hardcoding namespaces.
@@ -36,7 +37,9 @@ Design contract for onboarding `agent-across-clouds` to `tmprl-demo.cloud` (`tem
 8. **Required secrets and external state.**
    - `GEMINI_API_KEY` (and optional `GOOGLE_GEMINI_BASE_URL` when routed through the catalog `spec.llm.gateway: litellm`) — granted only to `aws-worker`.
    - `SESSION_SECRET` — optional generated secret for `web` cookie signing (falls back to random per-process key locally).
-   - No external database, Redis, or AWS S3/DynamoDB resources required.
+   - `PAYLOAD_ENCRYPTION_SEED` — optional shared 64-byte ML-KEM-768 seed enabling post-quantum payload encryption across `web`, `aws-worker`, and `gcp-worker`, plus the JWT-enforcing `/codec` server on `web`.
+   - `EXTERNAL_STORAGE_S3_BUCKET` — optional S3 bucket (provisionable via `spec.aws` on `web` and `aws-worker` only; `gcp-worker` stays AWS-free) for claim-check offloading of oversized LLM payloads.
+   - No external database or Redis required.
 
 9. **The smoke-check endpoint.**
    `GET /healthz` on `web:8080` returns `200 OK` JSON (`{"status":"ok","task_queue":"..."}`) after verifying the static web directory and Temporal client initialization without mutating state or calling LLMs.

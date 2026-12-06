@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
 
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/temporalcfg"
 )
@@ -18,6 +19,8 @@ import (
 type ServerDeps struct {
 	Temporal         client.Client
 	Config           temporalcfg.Config
+	Security         temporalcfg.DataSecurity
+	CodecServer      CodecServerConfig
 	DefaultModel     string
 	StaticDir        string
 	SessionSecret    string
@@ -40,6 +43,9 @@ func NewServer(deps ServerDeps) *Server {
 	if deps.ShutdownCtx == nil {
 		deps.ShutdownCtx = context.Background()
 	}
+	if deps.Security.DataConverter == nil {
+		deps.Security.DataConverter = converter.GetDefaultDataConverter()
+	}
 	s := &Server{
 		deps:       deps,
 		sessions:   newSessionManager(deps.SessionSecret, deps.TrustProxyHeader),
@@ -48,6 +54,13 @@ func NewServer(deps ServerDeps) *Server {
 	}
 	s.routes()
 	return s
+}
+
+func (s *Server) dataConverter() converter.DataConverter {
+	if s.deps.Security.DataConverter != nil {
+		return s.deps.Security.DataConverter
+	}
+	return converter.GetDefaultDataConverter()
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +76,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/inquiries/{id}/approval", s.handleApproveRelease)
 	s.mux.HandleFunc("POST /api/faults", s.handleSetFaults)
 	s.mux.HandleFunc("POST /api/reset", s.handleReset)
+	if s.deps.Security.Codec != nil || len(s.deps.Security.ExternalStorage.Drivers) > 0 {
+		codecHandler, err := newCodecHandler(s.deps.Security, s.deps.CodecServer, s.deps.Logger)
+		if err != nil {
+			s.deps.Logger.Error("failed to initialize codec server handler", "error", err)
+		} else {
+			s.mux.Handle("/codec/", http.StripPrefix("/codec", codecHandler))
+		}
+	}
 	s.mux.Handle("/", s.spaHandler())
 }
 
@@ -77,7 +98,7 @@ func (s *Server) spaHandler() http.Handler {
 	fileServer := http.FileServerFS(dirFS)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/codec/") {
 			writeProblem(w, http.StatusNotFound, "not_found", "Endpoint not found", "Unknown API route.")
 			return
 		}

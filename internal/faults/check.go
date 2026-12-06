@@ -18,7 +18,7 @@ import (
 // CheckServiceOutage inspects the caller session's fault-control Memo via
 // DescribeWorkflowExecution (0 billable Actions). Returning a retryable
 // ApplicationError triggers Temporal's native Activity RetryPolicy.
-func CheckServiceOutage(ctx context.Context, tc client.Client, service string) error {
+func CheckServiceOutage(ctx context.Context, tc client.Client, dc converter.DataConverter, service string) error {
 	if tc == nil {
 		return nil
 	}
@@ -28,7 +28,7 @@ func CheckServiceOutage(ctx context.Context, tc client.Client, service string) e
 		return nil
 	}
 
-	state, err := ReadFaultState(ctx, tc, faultsID)
+	state, err := ReadFaultState(ctx, tc, dc, faultsID)
 	if err != nil {
 		return nil
 	}
@@ -55,9 +55,12 @@ func CheckServiceOutage(ctx context.Context, tc client.Client, service string) e
 // ReadFaultState returns the active fault toggles for faultsWorkflowID using
 // DescribeWorkflowExecution. A missing or closed control Workflow means all
 // downstream services are online.
-func ReadFaultState(ctx context.Context, tc client.Client, faultsWorkflowID string) (domain.FaultState, error) {
+func ReadFaultState(ctx context.Context, tc client.Client, dc converter.DataConverter, faultsWorkflowID string) (domain.FaultState, error) {
 	if tc == nil || faultsWorkflowID == "" {
 		return domain.FaultState{}, nil
+	}
+	if dc == nil {
+		dc = converter.GetDefaultDataConverter()
 	}
 	desc, err := tc.DescribeWorkflowExecution(ctx, faultsWorkflowID, "")
 	if err != nil {
@@ -76,7 +79,7 @@ func ReadFaultState(ctx context.Context, tc client.Client, faultsWorkflowID stri
 		return domain.FaultState{}, nil
 	}
 	var state domain.FaultState
-	if err := converter.GetDefaultDataConverter().FromPayload(payload, &state); err != nil {
+	if err := dc.FromPayload(payload, &state); err != nil {
 		return domain.FaultState{}, err
 	}
 	return state, nil

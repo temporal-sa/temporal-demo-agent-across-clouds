@@ -133,10 +133,16 @@ sequenceDiagram
 Prerequisites: Docker, Docker Compose, and `make`.
 
 ```sh
-make demo
+make demo            # standard local stack
+make demo-encrypted  # auto-generates an ML-KEM-768 key, encrypts all payloads, and enables /codec
 ```
 
 Open `http://localhost:8080` for the Release Operations UI and `http://localhost:8233` for Temporal UI. Without `GEMINI_API_KEY`, `aws-worker` runs a built-in deterministic offline model that exercises the real ADK Workflow, cross-cloud Activities, outage retries, and human approval loop. Set `GEMINI_API_KEY` in `.env` (see `.env.example`) to run live Gemini calls (`gemini-4-hydrogen` by default).
+
+Optional security and large-payload features (all env-configured in `.env.example`):
+- Post-quantum payload encryption (`PAYLOAD_ENCRYPTION_SEED` / `PAYLOAD_ENCRYPTION_SEED_FILE`) encrypts Workflow, Activity, Memo, and stream payloads client-side with NIST FIPS 203 ML-KEM-768 and AES-256-GCM across `web`, `aws-worker`, and `gcp-worker`.
+- S3 External Storage claim-check (`EXTERNAL_STORAGE_S3_BUCKET`) offloads oversized encrypted payloads (such as large LLM conversation histories) on `aws-worker` and `web` using `go.temporal.io/sdk/contrib/aws/s3driver`, while `gcp-worker` requires zero AWS credentials.
+- When either option is enabled, `web` exposes a Temporal Codec Server at `/codec` (`converter.NewPayloadHTTPHandler`) that enforces Temporal Cloud JWT verification (`https://login.tmprl.cloud/.well-known/jwks.json`) and `X-Namespace` authorization.
 
 Resetting, running tests, and deploying `gcp-worker` to Cloud Run: [RUNBOOK.md](RUNBOOK.md) and [deploy/cloudrun/README.md](deploy/cloudrun/README.md).
 

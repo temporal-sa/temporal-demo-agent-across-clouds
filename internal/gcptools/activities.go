@@ -8,6 +8,7 @@ import (
 
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/domain"
@@ -21,11 +22,12 @@ const (
 
 type Activities struct {
 	TemporalClient client.Client
+	DataConverter  converter.DataConverter
 	Getenv         func(string) string
 }
 
 func (a *Activities) GetAudienceDemand(ctx context.Context, in domain.GetAudienceDemandInput) (domain.GetAudienceDemandOutput, error) {
-	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, domain.ServiceGCPAudience); err != nil {
+	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, a.DataConverter, domain.ServiceGCPAudience); err != nil {
 		return domain.GetAudienceDemandOutput{}, err
 	}
 
@@ -67,7 +69,7 @@ func (a *Activities) GetAudienceDemand(ctx context.Context, in domain.GetAudienc
 }
 
 func (a *Activities) GetComparablePerformance(ctx context.Context, in domain.GetComparablePerformanceInput) (domain.GetComparablePerformanceOutput, error) {
-	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, domain.ServiceGCPAudience); err != nil {
+	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, a.DataConverter, domain.ServiceGCPAudience); err != nil {
 		return domain.GetComparablePerformanceOutput{}, err
 	}
 

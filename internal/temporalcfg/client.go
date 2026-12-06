@@ -1,6 +1,7 @@
 package temporalcfg
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
@@ -9,9 +10,12 @@ import (
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/contrib/envconfig"
+	"go.temporal.io/sdk/converter"
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/payloadcodec"
 )
 
 const DefaultTaskQueue = "agent-across-clouds"
@@ -22,6 +26,19 @@ type Config struct {
 	TaskQueue    string
 	GCPTaskQueue string
 	UIURL        string
+}
+
+type DialOptions struct {
+	EnableExternalStorage bool
+	Plugins               []client.Plugin
+}
+
+// DataSecurity holds the active client-side payload encryption codec and
+// external storage configuration resolved from environment variables.
+type DataSecurity struct {
+	Codec           converter.PayloadCodec
+	DataConverter   converter.DataConverter
+	ExternalStorage converter.ExternalStorage
 }
 
 func LoadConfig(getenv func(string) string) Config {
@@ -61,13 +78,20 @@ func QueueScope(baseQueue string) string {
 
 // Dial connects to Temporal strictly from environment variables. DisableFile
 // prevents a developer's local CLI profile from silently targeting Temporal Cloud.
-func Dial(getenv func(string) string, logger *slog.Logger, plugins ...client.Plugin) (client.Client, Config, error) {
+func Dial(ctx context.Context, getenv func(string) string, logger *slog.Logger, dialOpts DialOptions) (client.Client, Config, DataSecurity, error) {
+	if logger == nil {
+		logger = NewLogger()
+	}
 	cfg := LoadConfig(getenv)
+	sec := DataSecurity{
+		DataConverter: converter.GetDefaultDataConverter(),
+	}
+
 	opts, err := envconfig.LoadClientOptions(envconfig.LoadClientOptionsRequest{
 		DisableFile: true,
 	})
 	if err != nil {
-		return nil, cfg, err
+		return nil, cfg, sec, err
 	}
 	if opts.HostPort == "" {
 		opts.HostPort = "localhost:7233"
@@ -78,14 +102,41 @@ func Dial(getenv func(string) string, logger *slog.Logger, plugins ...client.Plu
 	cfg.Address = opts.HostPort
 	cfg.Namespace = opts.Namespace
 	opts.Logger = newSDKLogger(logger)
-	if len(plugins) > 0 {
-		opts.Plugins = append(opts.Plugins, plugins...)
+
+	codec, err := payloadcodec.LoadMLKEM768CodecFromEnv(getenv)
+	if err != nil {
+		return nil, cfg, sec, err
+	}
+	if codec != nil {
+		sec.Codec = codec
+		sec.DataConverter = converter.NewCodecDataConverter(converter.GetDefaultDataConverter(), codec)
+		opts.DataConverter = sec.DataConverter
+		logger.Info("ML-KEM-768 payload encryption enabled", "key_id", codec.KeyID())
+	}
+
+	if dialOpts.EnableExternalStorage {
+		extStorage, err := payloadcodec.LoadS3ExternalStorageFromEnv(ctx, getenv)
+		if err != nil {
+			return nil, cfg, sec, err
+		}
+		if len(extStorage.Drivers) > 0 {
+			sec.ExternalStorage = extStorage
+			opts.ExternalStorage = extStorage
+			logger.Info("S3 external storage (claim-check) enabled",
+				"bucket", strings.TrimSpace(getenv("EXTERNAL_STORAGE_S3_BUCKET")),
+				"threshold_bytes", extStorage.PayloadSizeThreshold,
+			)
+		}
+	}
+
+	if len(dialOpts.Plugins) > 0 {
+		opts.Plugins = append(opts.Plugins, dialOpts.Plugins...)
 	}
 	c, err := client.Dial(opts)
 	if err != nil {
-		return nil, cfg, err
+		return nil, cfg, sec, err
 	}
-	return c, cfg, nil
+	return c, cfg, sec, nil
 }
 
 // DeploymentOptions enables Worker Versioning when both deployment env vars are

@@ -502,7 +502,7 @@ func (s *Server) loadSessionState(ctx context.Context, sessionID string, waterma
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		st, err := faults.ReadFaultState(gctx, s.deps.Temporal, faultsID)
+		st, err := faults.ReadFaultState(gctx, s.deps.Temporal, s.dataConverter(), faultsID)
 		if err == nil {
 			faultState = st
 		}
@@ -572,7 +572,7 @@ func (s *Server) buildInquiryView(wfID, runID string, desc *workflowservice.Desc
 	info := desc.GetWorkflowExecutionInfo()
 	var memo domain.InquiryMemo
 	if payload := info.GetMemo().GetFields()[domain.InquiryMemoKey]; payload != nil {
-		_ = converter.GetDefaultDataConverter().FromPayload(payload, &memo)
+		_ = s.dataConverter().FromPayload(payload, &memo)
 	}
 	if memo.Steps == nil {
 		memo.Steps = []domain.StepRecord{}

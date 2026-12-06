@@ -10,6 +10,7 @@ import (
 
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/domain"
@@ -24,6 +25,7 @@ const (
 
 type Activities struct {
 	TemporalClient client.Client
+	DataConverter  converter.DataConverter
 	Getenv         func(string) string
 }
 
@@ -62,7 +64,7 @@ func (a *Activities) GetTitleAssets(ctx context.Context, in domain.GetTitleAsset
 }
 
 func (a *Activities) CheckTerritoryRights(ctx context.Context, in domain.CheckTerritoryRightsInput) (domain.CheckTerritoryRightsOutput, error) {
-	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, domain.ServiceAWSRights); err != nil {
+	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, a.DataConverter, domain.ServiceAWSRights); err != nil {
 		return domain.CheckTerritoryRightsOutput{}, err
 	}
 
@@ -101,7 +103,7 @@ func (a *Activities) CheckTerritoryRights(ctx context.Context, in domain.CheckTe
 }
 
 func (a *Activities) ScheduleTerritoryRelease(ctx context.Context, in domain.ScheduleReleaseInput) (domain.ScheduleReleaseOutput, error) {
-	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, domain.ServiceAWSRights); err != nil {
+	if err := faults.CheckServiceOutage(ctx, a.TemporalClient, a.DataConverter, domain.ServiceAWSRights); err != nil {
 		return domain.ScheduleReleaseOutput{}, err
 	}
 	if strings.TrimSpace(in.Title) == "" || len(in.Territories) == 0 {

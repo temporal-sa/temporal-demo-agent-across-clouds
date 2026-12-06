@@ -34,7 +34,9 @@ func main() {
 }
 
 func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) error {
-	tc, cfg, err := temporalcfg.Dial(getenv, logger)
+	tc, cfg, sec, err := temporalcfg.Dial(ctx, getenv, logger, temporalcfg.DialOptions{
+		EnableExternalStorage: true,
+	})
 	if err != nil {
 		return err
 	}
@@ -55,7 +57,7 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	w.RegisterWorkflow(agent.ReleaseInquiryWorkflow)
 	w.RegisterWorkflow(faults.SessionFaultsWorkflow)
 
-	awsActs := &awstools.Activities{TemporalClient: tc, Getenv: getenv}
+	awsActs := &awstools.Activities{TemporalClient: tc, DataConverter: sec.DataConverter, Getenv: getenv}
 	w.RegisterActivityWithOptions(awsActs.GetTitleAssets, activity.RegisterOptions{Name: awstools.ActivityGetTitleAssets})
 	w.RegisterActivityWithOptions(awsActs.CheckTerritoryRights, activity.RegisterOptions{Name: awstools.ActivityCheckTerritoryRights})
 	w.RegisterActivityWithOptions(awsActs.ScheduleTerritoryRelease, activity.RegisterOptions{Name: awstools.ActivityScheduleRelease})

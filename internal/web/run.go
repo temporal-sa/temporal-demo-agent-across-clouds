@@ -16,7 +16,9 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	if logger == nil {
 		logger = temporalcfg.NewLogger()
 	}
-	tc, cfg, err := temporalcfg.Dial(getenv, logger)
+	tc, cfg, sec, err := temporalcfg.Dial(ctx, getenv, logger, temporalcfg.DialOptions{
+		EnableExternalStorage: true,
+	})
 	if err != nil {
 		return err
 	}
@@ -38,6 +40,8 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	handler := NewServer(ServerDeps{
 		Temporal:         tc,
 		Config:           cfg,
+		Security:         sec,
+		CodecServer:      LoadCodecServerConfig(getenv, cfg),
 		DefaultModel:     modelName,
 		StaticDir:        staticDir,
 		SessionSecret:    getenv("SESSION_SECRET"),

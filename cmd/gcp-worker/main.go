@@ -34,7 +34,11 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 		plugins = append(plugins, cloudrunid.NewCloudRunIDPlugin())
 	}
 
-	tc, cfg, err := temporalcfg.Dial(getenv, logger, plugins...)
+	// gcp-worker never enables S3 ExternalStorage so it requires zero AWS credentials.
+	tc, cfg, sec, err := temporalcfg.Dial(ctx, getenv, logger, temporalcfg.DialOptions{
+		EnableExternalStorage: false,
+		Plugins:               plugins,
+	})
 	if err != nil {
 		return err
 	}
@@ -43,7 +47,7 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	w := worker.New(tc, cfg.GCPTaskQueue, worker.Options{
 		DeploymentOptions: temporalcfg.DeploymentOptions(getenv),
 	})
-	gcpActs := &gcptools.Activities{TemporalClient: tc, Getenv: getenv}
+	gcpActs := &gcptools.Activities{TemporalClient: tc, DataConverter: sec.DataConverter, Getenv: getenv}
 	w.RegisterActivityWithOptions(gcpActs.GetAudienceDemand, activity.RegisterOptions{Name: gcptools.ActivityGetAudienceDemand})
 	w.RegisterActivityWithOptions(gcpActs.GetComparablePerformance, activity.RegisterOptions{Name: gcptools.ActivityGetComparablePerformance})
 
