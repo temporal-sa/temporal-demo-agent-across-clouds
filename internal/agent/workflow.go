@@ -18,9 +18,7 @@ import (
 	"google.golang.org/adk/v2/tool"
 	"google.golang.org/genai"
 
-	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/awstools"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/domain"
-	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/gcptools"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/temporalcfg"
 )
 
@@ -40,12 +38,6 @@ const (
 // Workflow. AWS tools execute on this Workflow's default Task Queue (AgentCore);
 // GCP tools route to GCPTaskQueue (Cloud Run Worker Pool).
 func ReleaseInquiryWorkflow(ctx workflow.Context, in domain.ReleaseInquiryInput) (domain.InquiryMemo, error) {
-	if in.StreamTopic != "" {
-		if err := googleadk.StreamServer(ctx); err != nil {
-			return domain.InquiryMemo{}, err
-		}
-	}
-
 	info := workflow.GetInfo(ctx)
 	modelName := strings.TrimSpace(in.Model)
 	if modelName == "" {
@@ -105,7 +97,7 @@ func ReleaseInquiryWorkflow(ctx workflow.Context, in domain.ReleaseInquiryInput)
 		return state, err
 	}
 
-	r, err := buildRunner(&state, info.TaskQueueName, gcpQueue, modelName, in.StreamTopic)
+	r, err := buildRunner(&state, info.TaskQueueName, gcpQueue, modelName)
 	if err != nil {
 		return failMemo(ctx, state, err)
 	}
@@ -177,7 +169,7 @@ func ReleaseInquiryWorkflow(ctx workflow.Context, in domain.ReleaseInquiryInput)
 	}
 }
 
-func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName, streamTopic string) (*runner.Runner, error) {
+func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName string) (*runner.Runner, error) {
 	// Capped exponential backoff keeps retries responsive during a live demo
 	// outage while bounding Temporal Cloud retry Actions.
 	toolRetry := &temporal.RetryPolicy{
@@ -196,43 +188,40 @@ func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName, strea
 		RetryPolicy:         toolRetry,
 	}
 
-	var awsActs *awstools.Activities
-	var gcpActs *gcptools.Activities
-
-	getAssets, err := googleadk.ActivityAsTool(awsActs.GetTitleAssets, googleadk.ActivityToolOptions{
-		Name:            awstools.ActivityGetTitleAssets,
+	getAssets, err := googleadk.ActivityAsTool(domain.GetTitleAssetsContract, googleadk.ActivityToolOptions{
+		Name:            domain.ActivityGetTitleAssets,
 		Description:     "Look up Title metadata and localized Master Asset readiness in AWS.",
 		ActivityOptions: awsOpts,
 	})
 	if err != nil {
 		return nil, err
 	}
-	checkRights, err := googleadk.ActivityAsTool(awsActs.CheckTerritoryRights, googleadk.ActivityToolOptions{
-		Name:            awstools.ActivityCheckTerritoryRights,
+	checkRights, err := googleadk.ActivityAsTool(domain.CheckTerritoryRightsContract, googleadk.ActivityToolOptions{
+		Name:            domain.ActivityCheckTerritoryRights,
 		Description:     "Check Rights Clearance and exclusivity holdbacks for a Title in a Territory from AWS.",
 		ActivityOptions: awsOpts,
 	})
 	if err != nil {
 		return nil, err
 	}
-	scheduleRelease, err := googleadk.ActivityAsTool(awsActs.ScheduleTerritoryRelease, googleadk.ActivityToolOptions{
-		Name:            awstools.ActivityScheduleRelease,
+	scheduleRelease, err := googleadk.ActivityAsTool(domain.ScheduleReleaseContract, googleadk.ActivityToolOptions{
+		Name:            domain.ActivityScheduleRelease,
 		Description:     "Commit an approved Release Schedule for cleared Territories in AWS. Always requires human Release Approval.",
 		ActivityOptions: awsOpts,
 	})
 	if err != nil {
 		return nil, err
 	}
-	getDemand, err := googleadk.ActivityAsTool(gcpActs.GetAudienceDemand, googleadk.ActivityToolOptions{
-		Name:            gcptools.ActivityGetAudienceDemand,
+	getDemand, err := googleadk.ActivityAsTool(domain.GetAudienceDemandContract, googleadk.ActivityToolOptions{
+		Name:            domain.ActivityGetAudienceDemand,
 		Description:     "Query viewer Audience Demand signals and opening-week projections for a Title in a Territory from GCP.",
 		ActivityOptions: gcpOpts,
 	})
 	if err != nil {
 		return nil, err
 	}
-	getComps, err := googleadk.ActivityAsTool(gcpActs.GetComparablePerformance, googleadk.ActivityToolOptions{
-		Name:            gcptools.ActivityGetComparablePerformance,
+	getComps, err := googleadk.ActivityAsTool(domain.GetComparablePerformanceContract, googleadk.ActivityToolOptions{
+		Name:            domain.ActivityGetComparablePerformance,
 		Description:     "Query Comparable Performance opening-week genre benchmarks for a Territory from GCP.",
 		ActivityOptions: gcpOpts,
 	})
@@ -248,10 +237,11 @@ func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName, strea
 		nil,
 	)
 
+	// Heartbeats are disabled on short model turns to avoid extra Cloud Actions.
 	modelOpts := workflow.ActivityOptions{
 		TaskQueue:           awsQueue,
 		StartToCloseTimeout: 90 * time.Second,
-		HeartbeatTimeout:    20 * time.Second,
+		HeartbeatTimeout:    -1,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    2 * time.Second,
 			BackoffCoefficient: 2.0,
@@ -301,6 +291,7 @@ func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName, strea
 				} else {
 					state.Steps[i].Status = "completed"
 					state.Steps[i].Summary = summarizeModelResponse(resp)
+					state.Steps[i].Thinking = extractModelThought(resp, 900)
 				}
 				state.Steps[i].Timestamp = now
 				break
@@ -311,17 +302,10 @@ func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName, strea
 		return nil, nil
 	}
 
-	modelOptions := []googleadk.ModelOption{
-		googleadk.WithModelActivityOptions(modelOpts),
-	}
-	if streamTopic != "" {
-		modelOptions = append(modelOptions, googleadk.WithStreaming(streamTopic, 200*time.Millisecond))
-	}
-
 	root, err := llmagent.New(llmagent.Config{
 		Name:                 "release_agent",
 		Description:          "Evaluates Title release readiness across AWS and GCP and schedules launches after Release Approval.",
-		Model:                googleadk.NewModel(modelName, modelOptions...),
+		Model:                googleadk.NewModel(modelName, googleadk.WithModelActivityOptions(modelOpts)),
 		Instruction:          systemInstruction,
 		Tools:                []tool.Tool{getAssets, checkRights, getDemand, getComps},
 		Toolsets:             []tool.Toolset{approvalToolset},
@@ -400,7 +384,7 @@ func applyToolResponse(state *domain.InquiryMemo, resp *genai.FunctionResponse, 
 		queue = loc.TaskQueue
 	}
 
-	if resp.Name == awstools.ActivityScheduleRelease {
+	if resp.Name == domain.ActivityScheduleRelease {
 		if sched := extractSchedule(resp.Response); sched != nil {
 			state.ScheduledRelease = sched
 		}
@@ -533,19 +517,32 @@ func cloudForTool(name, awsQueue, gcpQueue string) (string, string) {
 
 func toolLabel(name string) string {
 	switch name {
-	case awstools.ActivityGetTitleAssets:
+	case domain.ActivityGetTitleAssets:
 		return "Get Title Assets"
-	case awstools.ActivityCheckTerritoryRights:
+	case domain.ActivityCheckTerritoryRights:
 		return "Check Territory Rights"
-	case awstools.ActivityScheduleRelease:
+	case domain.ActivityScheduleRelease:
 		return "Schedule Territory Release"
-	case gcptools.ActivityGetAudienceDemand:
+	case domain.ActivityGetAudienceDemand:
 		return "Get Audience Demand"
-	case gcptools.ActivityGetComparablePerformance:
+	case domain.ActivityGetComparablePerformance:
 		return "Get Comparable Performance"
 	default:
 		return name
 	}
+}
+
+func extractModelThought(resp *model.LLMResponse, max int) string {
+	if resp == nil || resp.Content == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, p := range resp.Content.Parts {
+		if p != nil && p.Thought && p.Text != "" {
+			b.WriteString(p.Text)
+		}
+	}
+	return truncate(b.String(), max)
 }
 
 func summarizeModelResponse(resp *model.LLMResponse) string {
@@ -595,17 +592,17 @@ func summarizeToolOutput(name string, resp map[string]any) string {
 		return errMsg
 	}
 	switch name {
-	case awstools.ActivityCheckTerritoryRights:
+	case domain.ActivityCheckTerritoryRights:
 		return fmt.Sprintf("%v · %v: %v", resp["title"], resp["territory"], resp["status"])
-	case gcptools.ActivityGetAudienceDemand:
+	case domain.ActivityGetAudienceDemand:
 		return fmt.Sprintf("%v · %v: demand index %v (%v)", resp["title"], resp["territory"], resp["demand_index"], resp["momentum"])
-	case gcptools.ActivityGetComparablePerformance:
+	case domain.ActivityGetComparablePerformance:
 		return fmt.Sprintf("%v · %v: median week-1 %s viewers", resp["genre"], resp["territory"], formatCount(resp["median_week1_views"]))
-	case awstools.ActivityScheduleRelease:
+	case domain.ActivityScheduleRelease:
 		if sched := extractSchedule(resp); sched != nil {
 			return fmt.Sprintf("Scheduled %s (%s) in %s for %s", sched.Title, sched.ScheduleID, strings.Join(sched.Territories, ", "), sched.ReleaseDate)
 		}
-	case awstools.ActivityGetTitleAssets:
+	case domain.ActivityGetTitleAssets:
 		if titles, ok := resp["titles"].([]any); ok {
 			return fmt.Sprintf("Returned %d catalog title(s) and Master Asset status", len(titles))
 		}

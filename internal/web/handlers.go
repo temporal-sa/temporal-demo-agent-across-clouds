@@ -18,11 +18,8 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
-	"go.temporal.io/sdk/contrib/workflowstreams"
-	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"golang.org/x/sync/errgroup"
-	"google.golang.org/adk/v2/model"
 
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/agent"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/domain"
@@ -142,7 +139,6 @@ func (s *Server) handleCreateInquiry(w http.ResponseWriter, r *http.Request) {
 			Prompt:       prompt,
 			Model:        modelName,
 			GCPTaskQueue: s.deps.Config.GCPTaskQueue,
-			StreamTopic:  domain.ModelStreamTopic,
 		},
 	)
 	if err != nil {
@@ -392,103 +388,6 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-}
-
-type streamChunkEvent struct {
-	Turn     int    `json:"turn"`
-	Thought  string `json:"thought,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Partial  bool   `json:"partial"`
-	DoneTurn bool   `json:"done_turn"`
-}
-
-// handleInquiryStream forwards live model thinking and text chunks from the
-// Workflow's native workflowstreams topic to the browser over SSE.
-func (s *Server) handleInquiryStream(w http.ResponseWriter, r *http.Request) {
-	sessionID := s.sessions.resolveSession(w, r)
-	wfID := r.PathValue("id")
-	if !s.ownsInquiry(sessionID, wfID) {
-		writeProblem(w, http.StatusNotFound, "inquiry_not_found", "Inquiry not found", "The requested Release Inquiry does not belong to this session.")
-		return
-	}
-
-	rc := http.NewResponseController(w)
-	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
-		writeProblem(w, http.StatusInternalServerError, "sse_unsupported", "Streaming unsupported", "Response writer cannot support Server-Sent Events.")
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("X-Accel-Buffering", "no")
-	_ = rc.Flush()
-
-	streamCtx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	go func() {
-		select {
-		case <-s.deps.ShutdownCtx.Done():
-			cancel()
-		case <-streamCtx.Done():
-		}
-	}()
-
-	wsc := workflowstreams.NewClient(s.deps.Temporal, wfID, workflowstreams.Options{})
-	defer func() { _ = wsc.Close(context.Background()) }()
-
-	turn := 1
-	for item, err := range wsc.Subscribe(streamCtx, workflowstreams.SubscribeOptions{
-		Topics:       []string{domain.ModelStreamTopic},
-		PollCooldown: 150 * time.Millisecond,
-	}) {
-		if err != nil {
-			break
-		}
-		var resp model.LLMResponse
-		if err := converter.GetDefaultDataConverter().FromPayload(item.Data, &resp); err != nil {
-			continue
-		}
-		var thought, text strings.Builder
-		if resp.Content != nil {
-			for _, p := range resp.Content.Parts {
-				if p == nil || p.Text == "" {
-					continue
-				}
-				if p.Thought {
-					thought.WriteString(p.Text)
-				} else {
-					text.WriteString(p.Text)
-				}
-			}
-		}
-		// Gemini emits partial chunks followed by one non-partial aggregate
-		// response per model turn; advance turn only after that aggregate.
-		doneTurn := !resp.Partial
-		if thought.Len() > 0 || text.Len() > 0 || doneTurn {
-			raw, err := json.Marshal(streamChunkEvent{
-				Turn:     turn,
-				Thought:  thought.String(),
-				Text:     text.String(),
-				Partial:  resp.Partial,
-				DoneTurn: doneTurn,
-			})
-			if err != nil {
-				continue
-			}
-			if _, err := fmt.Fprintf(w, "event: chunk\ndata: %s\n\n", raw); err != nil {
-				return
-			}
-			if err := rc.Flush(); err != nil {
-				return
-			}
-		}
-		if doneTurn {
-			turn++
-		}
-	}
-	_, _ = fmt.Fprint(w, "event: done\ndata: {}\n\n")
-	_ = rc.Flush()
 }
 
 func (s *Server) loadSessionState(ctx context.Context, sessionID string, watermark time.Time) (StateView, error) {

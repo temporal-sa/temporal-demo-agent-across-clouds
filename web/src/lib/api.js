@@ -67,24 +67,6 @@ export function subscribeEvents(onState, onStatus) {
   };
 }
 
-export function subscribeInquiryStream(inquiryId, onChunk) {
-  const source = new EventSource(`/api/inquiries/${encodeURIComponent(inquiryId)}/stream`);
-  source.addEventListener("chunk", (ev) => {
-    try {
-      onChunk(JSON.parse(ev.data));
-    } catch {
-      // Ignore malformed chunk.
-    }
-  });
-  source.addEventListener("done", () => {
-    source.close();
-  });
-  source.onerror = () => {
-    source.close();
-  };
-  return () => source.close();
-}
-
 export function newRunToken() {
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);

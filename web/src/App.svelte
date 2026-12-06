@@ -12,7 +12,6 @@
     setFaults,
     submitApproval,
     subscribeEvents,
-    subscribeInquiryStream,
   } from "./lib/api.js";
 
   let stateView = $state({
@@ -32,7 +31,6 @@
   let submittingApproval = $state(false);
   let errorMessage = $state("");
   let streamStatus = $state("connecting");
-  let thoughtsByInquiry = $state({});
 
   const activeInquiry = $derived.by(() => {
     const list = stateView.inquiries || [];
@@ -44,25 +42,6 @@
   const orderedSteps = $derived(
     activeInquiry ? [...(activeInquiry.steps || [])].reverse() : [],
   );
-
-  // Subscribe to the workflow's native workflowstreams topic only while it is
-  // actively running so sleeping HITL approvals stay at zero serverless compute.
-  $effect(() => {
-    const id = activeInquiry?.id;
-    const status = activeInquiry?.status;
-    if (!id || status !== "running") return;
-
-    return subscribeInquiryStream(id, (chunk) => {
-      if (!chunk.thought) return;
-      const existing = thoughtsByInquiry[id] || {};
-      const prev = existing[chunk.turn] || "";
-      const nextTurnThought = chunk.partial ? prev + chunk.thought : chunk.thought;
-      thoughtsByInquiry = {
-        ...thoughtsByInquiry,
-        [id]: { ...existing, [chunk.turn]: nextTurnThought },
-      };
-    });
-  });
 
   const isBusy = $derived(
     (stateView.inquiries || []).some((i) => i.status === "running"),
@@ -365,7 +344,7 @@
             {#each orderedSteps as step (step.id)}
               <StepCard
                 {step}
-                thinking={step.kind === "llm" ? (thoughtsByInquiry[activeInquiry.id]?.[step.turn] || "") : ""}
+                thinking={step.kind === "llm" ? (step.thinking || "") : ""}
               />
             {/each}
           </div>

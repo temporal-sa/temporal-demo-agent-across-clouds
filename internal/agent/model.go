@@ -15,8 +15,7 @@ import (
 	"google.golang.org/adk/v2/model/gemini"
 	"google.golang.org/genai"
 
-	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/awstools"
-	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/gcptools"
+	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/domain"
 )
 
 // NewModelFactory returns the worker-side ModelFactory for modelName.
@@ -65,21 +64,11 @@ type stubModel struct {
 
 func (m *stubModel) Name() string { return m.name }
 
-func (m *stubModel) GenerateContent(_ context.Context, req *model.LLMRequest, stream bool) iter.Seq2[*model.LLMResponse, error] {
+func (m *stubModel) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
 	return func(yield func(*model.LLMResponse, error) bool) {
 		thought, resp := m.planTurnWithThought(req)
-		if stream && thought != "" {
-			for _, chunk := range splitWords(thought, 6) {
-				if !yield(&model.LLMResponse{
-					Content: &genai.Content{
-						Role:  genai.RoleModel,
-						Parts: []*genai.Part{{Text: chunk, Thought: true}},
-					},
-					Partial: true,
-				}, nil) {
-					return
-				}
-			}
+		if thought != "" && resp.Content != nil {
+			resp.Content.Parts = append([]*genai.Part{{Text: thought, Thought: true}}, resp.Content.Parts...)
 		}
 		resp.TurnComplete = true
 		yield(resp, nil)
@@ -90,21 +79,21 @@ func (m *stubModel) planTurnWithThought(req *model.LLMRequest) (string, *model.L
 	prompt, responses := inspectConversation(req.Contents)
 	title, genre, territories, releaseDate := extractScenario(prompt)
 
-	if !hasResponse(responses, awstools.ActivityGetTitleAssets) {
+	if !hasResponse(responses, domain.ActivityGetTitleAssets) {
 		thought := fmt.Sprintf(
 			"Checking AWS Content & Rights first for %s across %s before consulting GCP audience signals.",
 			title, strings.Join(territories, ", "),
 		)
 		return thought, m.planTurn(req)
 	}
-	if !hasResponse(responses, gcptools.ActivityGetAudienceDemand) {
+	if !hasResponse(responses, domain.ActivityGetAudienceDemand) {
 		thought := fmt.Sprintf(
 			"AWS asset and rights checks are back for %s. Routing Audience Demand and %s comparables to GCP Cloud Run.",
 			title, genre,
 		)
 		return thought, m.planTurn(req)
 	}
-	if !hasResponse(responses, awstools.ActivityScheduleRelease) {
+	if !hasResponse(responses, domain.ActivityScheduleRelease) {
 		cleared := clearedTerritories(responses, territories)
 		thought := fmt.Sprintf(
 			"Cross-cloud signals agree. Only %s are cleared and QC-passed; requesting human Release Approval for %s.",
@@ -115,32 +104,15 @@ func (m *stubModel) planTurnWithThought(req *model.LLMRequest) (string, *model.L
 	return "Release Approval resolved. Compiling the final Release Brief from AWS and GCP results.", m.planTurn(req)
 }
 
-func splitWords(text string, groupSize int) []string {
-	words := strings.Fields(text)
-	var out []string
-	for i := 0; i < len(words); i += groupSize {
-		end := i + groupSize
-		if end > len(words) {
-			end = len(words)
-		}
-		chunk := strings.Join(words[i:end], " ")
-		if end < len(words) {
-			chunk += " "
-		}
-		out = append(out, chunk)
-	}
-	return out
-}
-
 func (m *stubModel) planTurn(req *model.LLMRequest) *model.LLMResponse {
 	prompt, responses := inspectConversation(req.Contents)
 	title, genre, territories, releaseDate := extractScenario(prompt)
 
-	if !hasResponse(responses, awstools.ActivityGetTitleAssets) {
+	if !hasResponse(responses, domain.ActivityGetTitleAssets) {
 		parts := []*genai.Part{
 			{FunctionCall: &genai.FunctionCall{
 				ID:   "call-aws-assets",
-				Name: awstools.ActivityGetTitleAssets,
+				Name: domain.ActivityGetTitleAssets,
 				Args: map[string]any{"title": title},
 			}},
 		}
@@ -148,7 +120,7 @@ func (m *stubModel) planTurn(req *model.LLMRequest) *model.LLMResponse {
 			parts = append(parts, &genai.Part{
 				FunctionCall: &genai.FunctionCall{
 					ID:   fmt.Sprintf("call-aws-rights-%d", i+1),
-					Name: awstools.ActivityCheckTerritoryRights,
+					Name: domain.ActivityCheckTerritoryRights,
 					Args: map[string]any{"title": title, "territory": territory},
 				},
 			})
@@ -156,13 +128,13 @@ func (m *stubModel) planTurn(req *model.LLMRequest) *model.LLMResponse {
 		return &model.LLMResponse{Content: &genai.Content{Role: genai.RoleModel, Parts: parts}}
 	}
 
-	if !hasResponse(responses, gcptools.ActivityGetAudienceDemand) {
+	if !hasResponse(responses, domain.ActivityGetAudienceDemand) {
 		parts := []*genai.Part{}
 		for i, territory := range territories {
 			parts = append(parts, &genai.Part{
 				FunctionCall: &genai.FunctionCall{
 					ID:   fmt.Sprintf("call-gcp-demand-%d", i+1),
-					Name: gcptools.ActivityGetAudienceDemand,
+					Name: domain.ActivityGetAudienceDemand,
 					Args: map[string]any{"title": title, "territory": territory},
 				},
 			})
@@ -170,14 +142,14 @@ func (m *stubModel) planTurn(req *model.LLMRequest) *model.LLMResponse {
 		parts = append(parts, &genai.Part{
 			FunctionCall: &genai.FunctionCall{
 				ID:   "call-gcp-comps",
-				Name: gcptools.ActivityGetComparablePerformance,
+				Name: domain.ActivityGetComparablePerformance,
 				Args: map[string]any{"genre": genre, "territory": territories[0]},
 			},
 		})
 		return &model.LLMResponse{Content: &genai.Content{Role: genai.RoleModel, Parts: parts}}
 	}
 
-	if !hasResponse(responses, awstools.ActivityScheduleRelease) {
+	if !hasResponse(responses, domain.ActivityScheduleRelease) {
 		cleared := clearedTerritories(responses, territories)
 		if len(cleared) == 0 {
 			return googleadk.TextResponse(fmt.Sprintf(
@@ -189,7 +161,7 @@ func (m *stubModel) planTurn(req *model.LLMRequest) *model.LLMResponse {
 			"AWS Rights Clearance and Master Assets are passed for %s; GCP Audience Demand supports opening on %s. Blocked territories are held.",
 			strings.Join(cleared, ", "), releaseDate,
 		)
-		return googleadk.FunctionCallResponse("call-aws-schedule", awstools.ActivityScheduleRelease, map[string]any{
+		return googleadk.FunctionCallResponse("call-aws-schedule", domain.ActivityScheduleRelease, map[string]any{
 			"title":        title,
 			"territories":  cleared,
 			"release_date": releaseDate,
@@ -268,7 +240,7 @@ func containsTerritory(prompt, code string) bool {
 func clearedTerritories(responses []*genai.FunctionResponse, requested []string) []string {
 	var cleared []string
 	for _, r := range responses {
-		if r.Name != awstools.ActivityCheckTerritoryRights {
+		if r.Name != domain.ActivityCheckTerritoryRights {
 			continue
 		}
 		if status, _ := r.Response["status"].(string); status == "cleared" {
@@ -288,7 +260,7 @@ func formatStubBrief(title string, territories []string, releaseDate string, res
 	fmt.Fprintf(&b, "Release Brief · %s\n\n", title)
 	fmt.Fprintf(&b, "AWS Content & Rights (%s):\n", strings.Join(territories, ", "))
 	for _, r := range responses {
-		if r.Name == awstools.ActivityCheckTerritoryRights {
+		if r.Name == domain.ActivityCheckTerritoryRights {
 			fmt.Fprintf(&b, "- %v: %v", r.Response["territory"], r.Response["status"])
 			if note, _ := r.Response["holdback_note"].(string); note != "" {
 				fmt.Fprintf(&b, " (%s)", note)
@@ -298,13 +270,13 @@ func formatStubBrief(title string, territories []string, releaseDate string, res
 	}
 	b.WriteString("\nGCP Audience Demand:\n")
 	for _, r := range responses {
-		if r.Name == gcptools.ActivityGetAudienceDemand {
+		if r.Name == domain.ActivityGetAudienceDemand {
 			fmt.Fprintf(&b, "- %v: demand index %v (%v), projected week-1 %v viewers\n",
 				r.Response["territory"], r.Response["demand_index"], r.Response["momentum"], r.Response["projected_week1_viewers"])
 		}
 	}
 	for _, r := range responses {
-		if r.Name != awstools.ActivityScheduleRelease {
+		if r.Name != domain.ActivityScheduleRelease {
 			continue
 		}
 		raw, _ := json.Marshal(r.Response)

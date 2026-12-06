@@ -71,7 +71,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /api/state", s.handleGetState)
 	s.mux.HandleFunc("GET /api/events", s.handleSSE)
-	s.mux.HandleFunc("GET /api/inquiries/{id}/stream", s.handleInquiryStream)
 	s.mux.HandleFunc("POST /api/inquiries", s.handleCreateInquiry)
 	s.mux.HandleFunc("POST /api/inquiries/{id}/approval", s.handleApproveRelease)
 	s.mux.HandleFunc("POST /api/faults", s.handleSetFaults)

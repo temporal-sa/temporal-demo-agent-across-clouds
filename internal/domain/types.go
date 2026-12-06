@@ -7,11 +7,10 @@ import (
 )
 
 const (
-	InquiryMemoKey   = "inquiry"
-	FaultsMemoKey    = "faults"
-	ModelStreamTopic = "model-stream"
-	InquiryWorkflow  = "ReleaseInquiryWorkflow"
-	FaultsWorkflow   = "SessionFaultsWorkflow"
+	InquiryMemoKey  = "inquiry"
+	FaultsMemoKey   = "faults"
+	InquiryWorkflow = "ReleaseInquiryWorkflow"
+	FaultsWorkflow  = "SessionFaultsWorkflow"
 
 	UpdateApproveRelease = "approve_release"
 	SignalSetFaults      = "set_faults"
@@ -35,7 +34,6 @@ type ReleaseInquiryInput struct {
 	Prompt       string `json:"prompt"`
 	Model        string `json:"model,omitempty"`
 	GCPTaskQueue string `json:"gcp_task_queue,omitempty"`
-	StreamTopic  string `json:"stream_topic,omitempty"`
 }
 
 type LocalityMeta struct {
@@ -59,6 +57,7 @@ type StepRecord struct {
 	WorkerID  string    `json:"worker_id,omitempty"`
 	Status    string    `json:"status"` // "running", "completed", "awaiting_approval", "approved", "rejected", "failed"
 	Summary   string    `json:"summary,omitempty"`
+	Thinking  string    `json:"thinking,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
 }
 

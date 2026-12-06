@@ -17,12 +17,6 @@ import (
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/faults"
 )
 
-const (
-	ActivityGetTitleAssets        = "aws_get_title_assets"
-	ActivityCheckTerritoryRights  = "aws_check_territory_rights"
-	ActivityScheduleRelease       = "aws_schedule_territory_release"
-)
-
 type Activities struct {
 	TemporalClient client.Client
 	DataConverter  converter.DataConverter

@@ -12,6 +12,7 @@ import (
 	cloudrunid "go.temporal.io/sdk/contrib/gcp/cloudrun/id"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/domain"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/gcptools"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/temporalcfg"
 )
@@ -34,10 +35,9 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 		plugins = append(plugins, cloudrunid.NewCloudRunIDPlugin())
 	}
 
-	// gcp-worker never enables S3 ExternalStorage so it requires zero AWS credentials.
+	// gcp-worker never configures S3 ExternalStorage or imports AWS packages.
 	tc, cfg, sec, err := temporalcfg.Dial(ctx, getenv, logger, temporalcfg.DialOptions{
-		EnableExternalStorage: false,
-		Plugins:               plugins,
+		Plugins: plugins,
 	})
 	if err != nil {
 		return err
@@ -48,8 +48,8 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 		DeploymentOptions: temporalcfg.DeploymentOptions(getenv),
 	})
 	gcpActs := &gcptools.Activities{TemporalClient: tc, DataConverter: sec.DataConverter, Getenv: getenv}
-	w.RegisterActivityWithOptions(gcpActs.GetAudienceDemand, activity.RegisterOptions{Name: gcptools.ActivityGetAudienceDemand})
-	w.RegisterActivityWithOptions(gcpActs.GetComparablePerformance, activity.RegisterOptions{Name: gcptools.ActivityGetComparablePerformance})
+	w.RegisterActivityWithOptions(gcpActs.GetAudienceDemand, activity.RegisterOptions{Name: domain.ActivityGetAudienceDemand})
+	w.RegisterActivityWithOptions(gcpActs.GetComparablePerformance, activity.RegisterOptions{Name: domain.ActivityGetComparablePerformance})
 
 	logger.Info("gcp-worker polling", "task_queue", cfg.GCPTaskQueue)
 	if err := w.Start(); err != nil {

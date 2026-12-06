@@ -25,11 +25,11 @@ func TestReleaseInquiryWorkflow_ApproveAcrossClouds(t *testing.T) {
 	gcpActs := &gcptools.Activities{}
 
 	env.RegisterWorkflow(agent.ReleaseInquiryWorkflow)
-	env.RegisterActivityWithOptions(awsActs.GetTitleAssets, activity.RegisterOptions{Name: awstools.ActivityGetTitleAssets})
-	env.RegisterActivityWithOptions(awsActs.CheckTerritoryRights, activity.RegisterOptions{Name: awstools.ActivityCheckTerritoryRights})
-	env.RegisterActivityWithOptions(awsActs.ScheduleTerritoryRelease, activity.RegisterOptions{Name: awstools.ActivityScheduleRelease})
-	env.RegisterActivityWithOptions(gcpActs.GetAudienceDemand, activity.RegisterOptions{Name: gcptools.ActivityGetAudienceDemand})
-	env.RegisterActivityWithOptions(gcpActs.GetComparablePerformance, activity.RegisterOptions{Name: gcptools.ActivityGetComparablePerformance})
+	env.RegisterActivityWithOptions(awsActs.GetTitleAssets, activity.RegisterOptions{Name: domain.ActivityGetTitleAssets})
+	env.RegisterActivityWithOptions(awsActs.CheckTerritoryRights, activity.RegisterOptions{Name: domain.ActivityCheckTerritoryRights})
+	env.RegisterActivityWithOptions(awsActs.ScheduleTerritoryRelease, activity.RegisterOptions{Name: domain.ActivityScheduleRelease})
+	env.RegisterActivityWithOptions(gcpActs.GetAudienceDemand, activity.RegisterOptions{Name: domain.ActivityGetAudienceDemand})
+	env.RegisterActivityWithOptions(gcpActs.GetComparablePerformance, activity.RegisterOptions{Name: domain.ActivityGetComparablePerformance})
 
 	modelName, factory := agent.NewModelFactory(func(k string) string {
 		if k == "DEMO_STUB_LLM" {
@@ -48,7 +48,7 @@ func TestReleaseInquiryWorkflow_ApproveAcrossClouds(t *testing.T) {
 
 	var seenGCPQueue string
 	env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, _ converter.EncodedValues) {
-		if info.ActivityType.Name == gcptools.ActivityGetAudienceDemand {
+		if info.ActivityType.Name == domain.ActivityGetAudienceDemand {
 			seenGCPQueue = info.TaskQueue
 		}
 	})
@@ -120,11 +120,11 @@ func TestReleaseInquiryWorkflow_RejectHoldsRelease(t *testing.T) {
 	gcpActs := &gcptools.Activities{}
 
 	env.RegisterWorkflow(agent.ReleaseInquiryWorkflow)
-	env.RegisterActivityWithOptions(awsActs.GetTitleAssets, activity.RegisterOptions{Name: awstools.ActivityGetTitleAssets})
-	env.RegisterActivityWithOptions(awsActs.CheckTerritoryRights, activity.RegisterOptions{Name: awstools.ActivityCheckTerritoryRights})
-	env.RegisterActivityWithOptions(awsActs.ScheduleTerritoryRelease, activity.RegisterOptions{Name: awstools.ActivityScheduleRelease})
-	env.RegisterActivityWithOptions(gcpActs.GetAudienceDemand, activity.RegisterOptions{Name: gcptools.ActivityGetAudienceDemand})
-	env.RegisterActivityWithOptions(gcpActs.GetComparablePerformance, activity.RegisterOptions{Name: gcptools.ActivityGetComparablePerformance})
+	env.RegisterActivityWithOptions(awsActs.GetTitleAssets, activity.RegisterOptions{Name: domain.ActivityGetTitleAssets})
+	env.RegisterActivityWithOptions(awsActs.CheckTerritoryRights, activity.RegisterOptions{Name: domain.ActivityCheckTerritoryRights})
+	env.RegisterActivityWithOptions(awsActs.ScheduleTerritoryRelease, activity.RegisterOptions{Name: domain.ActivityScheduleRelease})
+	env.RegisterActivityWithOptions(gcpActs.GetAudienceDemand, activity.RegisterOptions{Name: domain.ActivityGetAudienceDemand})
+	env.RegisterActivityWithOptions(gcpActs.GetComparablePerformance, activity.RegisterOptions{Name: domain.ActivityGetComparablePerformance})
 
 	modelName, factory := agent.NewModelFactory(func(k string) string {
 		if k == "DEMO_STUB_LLM" {

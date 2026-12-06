@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/agent"
+	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/s3storage"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/temporalcfg"
 )
 
@@ -16,8 +17,12 @@ func Run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	if logger == nil {
 		logger = temporalcfg.NewLogger()
 	}
+	extStorage, err := s3storage.LoadFromEnv(ctx, getenv)
+	if err != nil {
+		return err
+	}
 	tc, cfg, sec, err := temporalcfg.Dial(ctx, getenv, logger, temporalcfg.DialOptions{
-		EnableExternalStorage: true,
+		ExternalStorage: extStorage,
 	})
 	if err != nil {
 		return err

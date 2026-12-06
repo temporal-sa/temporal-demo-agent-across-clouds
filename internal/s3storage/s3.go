@@ -1,4 +1,4 @@
-package payloadcodec
+package s3storage
 
 import (
 	"context"
@@ -21,10 +21,10 @@ const (
 	MinThresholdBytes = 2048
 )
 
-// LoadS3ExternalStorageFromEnv configures Temporal External Storage (claim-check)
-// backed by S3 when EXTERNAL_STORAGE_S3_BUCKET is set. Only AWS components
-// (aws-worker and web) call this; gcp-worker stays AWS-free.
-func LoadS3ExternalStorageFromEnv(ctx context.Context, getenv func(string) string) (converter.ExternalStorage, error) {
+// LoadFromEnv configures Temporal External Storage (claim-check) backed by S3
+// when EXTERNAL_STORAGE_S3_BUCKET is set. Kept in its own package so only AWS
+// binaries (aws-worker and web) link AWS SDK dependencies.
+func LoadFromEnv(ctx context.Context, getenv func(string) string) (converter.ExternalStorage, error) {
 	bucket := strings.TrimSpace(getenv("EXTERNAL_STORAGE_S3_BUCKET"))
 	if bucket == "" {
 		return converter.ExternalStorage{}, nil

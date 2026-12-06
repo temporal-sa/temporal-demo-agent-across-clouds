@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/sdk/contrib/envconfig"
 	"go.temporal.io/sdk/converter"
 	tlog "go.temporal.io/sdk/log"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
@@ -29,8 +30,8 @@ type Config struct {
 }
 
 type DialOptions struct {
-	EnableExternalStorage bool
-	Plugins               []client.Plugin
+	ExternalStorage converter.ExternalStorage
+	Plugins         []client.Plugin
 }
 
 // DataSecurity holds the active client-side payload encryption codec and
@@ -111,22 +112,22 @@ func Dial(ctx context.Context, getenv func(string) string, logger *slog.Logger, 
 		sec.Codec = codec
 		sec.DataConverter = converter.NewCodecDataConverter(converter.GetDefaultDataConverter(), codec)
 		opts.DataConverter = sec.DataConverter
-		logger.Info("ML-KEM-768 payload encryption enabled", "key_id", codec.KeyID())
+		// Encrypt Failure messages and stack traces into Failure.EncodedAttributes so
+		// application error strings never appear in plaintext in Workflow History.
+		opts.FailureConverter = temporal.NewDefaultFailureConverter(temporal.DefaultFailureConverterOptions{
+			DataConverter:          sec.DataConverter,
+			EncodeCommonAttributes: true,
+		})
+		logger.Info("ML-KEM-768 payload and failure encryption enabled", "key_id", codec.KeyID())
 	}
 
-	if dialOpts.EnableExternalStorage {
-		extStorage, err := payloadcodec.LoadS3ExternalStorageFromEnv(ctx, getenv)
-		if err != nil {
-			return nil, cfg, sec, err
-		}
-		if len(extStorage.Drivers) > 0 {
-			sec.ExternalStorage = extStorage
-			opts.ExternalStorage = extStorage
-			logger.Info("S3 external storage (claim-check) enabled",
-				"bucket", strings.TrimSpace(getenv("EXTERNAL_STORAGE_S3_BUCKET")),
-				"threshold_bytes", extStorage.PayloadSizeThreshold,
-			)
-		}
+	if len(dialOpts.ExternalStorage.Drivers) > 0 {
+		sec.ExternalStorage = dialOpts.ExternalStorage
+		opts.ExternalStorage = dialOpts.ExternalStorage
+		logger.Info("external storage (claim-check) enabled",
+			"drivers", len(dialOpts.ExternalStorage.Drivers),
+			"threshold_bytes", dialOpts.ExternalStorage.PayloadSizeThreshold,
+		)
 	}
 
 	if len(dialOpts.Plugins) > 0 {

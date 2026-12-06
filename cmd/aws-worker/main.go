@@ -18,7 +18,9 @@ import (
 
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/agent"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/awstools"
+	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/domain"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/faults"
+	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/s3storage"
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/temporalcfg"
 )
 
@@ -34,8 +36,12 @@ func main() {
 }
 
 func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) error {
+	extStorage, err := s3storage.LoadFromEnv(ctx, getenv)
+	if err != nil {
+		return err
+	}
 	tc, cfg, sec, err := temporalcfg.Dial(ctx, getenv, logger, temporalcfg.DialOptions{
-		EnableExternalStorage: true,
+		ExternalStorage: extStorage,
 	})
 	if err != nil {
 		return err
@@ -58,9 +64,9 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger) e
 	w.RegisterWorkflow(faults.SessionFaultsWorkflow)
 
 	awsActs := &awstools.Activities{TemporalClient: tc, DataConverter: sec.DataConverter, Getenv: getenv}
-	w.RegisterActivityWithOptions(awsActs.GetTitleAssets, activity.RegisterOptions{Name: awstools.ActivityGetTitleAssets})
-	w.RegisterActivityWithOptions(awsActs.CheckTerritoryRights, activity.RegisterOptions{Name: awstools.ActivityCheckTerritoryRights})
-	w.RegisterActivityWithOptions(awsActs.ScheduleTerritoryRelease, activity.RegisterOptions{Name: awstools.ActivityScheduleRelease})
+	w.RegisterActivityWithOptions(awsActs.GetTitleAssets, activity.RegisterOptions{Name: domain.ActivityGetTitleAssets})
+	w.RegisterActivityWithOptions(awsActs.CheckTerritoryRights, activity.RegisterOptions{Name: domain.ActivityCheckTerritoryRights})
+	w.RegisterActivityWithOptions(awsActs.ScheduleTerritoryRelease, activity.RegisterOptions{Name: domain.ActivityScheduleRelease})
 
 	if err := w.Start(); err != nil {
 		return err

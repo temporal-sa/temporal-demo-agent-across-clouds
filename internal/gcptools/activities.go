@@ -15,11 +15,6 @@ import (
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/faults"
 )
 
-const (
-	ActivityGetAudienceDemand        = "gcp_get_audience_demand"
-	ActivityGetComparablePerformance = "gcp_get_comparable_performance"
-)
-
 type Activities struct {
 	TemporalClient client.Client
 	DataConverter  converter.DataConverter
