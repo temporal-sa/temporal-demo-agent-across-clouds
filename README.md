@@ -73,6 +73,61 @@ flowchart TB
 | `aws-worker` | AWS Bedrock AgentCore (`docker/aws-worker.Dockerfile`) | Google ADK ReACT Workflow, Gemini model calls, AWS Content & Rights tools |
 | `gcp-worker` | GCP Cloud Run Worker Pool (`docker/gcp-worker.Dockerfile`) | GCP Audience Demand & Comparable Performance tools |
 
+### Execution sequence
+
+```mermaid
+%%{init: {"theme": "base", "sequence": {"mirrorActors": false, "boxMargin": 8, "noteMargin": 12, "messageMargin": 38}, "themeVariables": {
+  "fontSize": "15px",
+  "textColor": "#1ff1a5",
+  "background": "#141414",
+  "actorBkg": "#141414",
+  "actorBorder": "#444ce7",
+  "actorTextColor": "#f8fafc",
+  "actorLineColor": "#465a78",
+  "signalColor": "#1ff1a5",
+  "signalTextColor": "#f8fafc",
+  "labelBoxBkgColor": "#1a1830",
+  "labelBoxBorderColor": "#7f86f1",
+  "labelTextColor": "#cacbf9",
+  "loopTextColor": "#cacbf9",
+  "noteBkgColor": "#1a1830",
+  "noteBorderColor": "#7f86f1",
+  "noteTextColor": "#f8fafc",
+  "activationBkgColor": "#1a1830",
+  "activationBorderColor": "#1ff1a5"
+}}}%%
+sequenceDiagram
+  rect rgb(20, 20, 20)
+  participant op as Operator UI
+  participant web as Go API (EKS)
+  participant t as Temporal Cloud
+  box rgb(26, 24, 48) AWS · BEDROCK AGENTCORE
+  participant aws as aws-worker
+  end
+  box rgb(26, 24, 48) GCP · CLOUD RUN WORKER POOL
+  participant gcp as gcp-worker
+  end
+
+  op->>web: ① Submit Release Inquiry
+  web->>t: Start ReleaseInquiryWorkflow
+  aws->>t: ② Poll default queue, start ADK ReACT loop
+  aws->>t: InvokeModel (Gemini) + stream thinking via workflowstreams
+  web-->>op: Live SSE state (Describe) + thinking stream
+  aws->>t: ③ Schedule AWS Content & Rights Activities
+  aws->>aws: Run aws_get_title_assets & aws_check_territory_rights
+  aws->>t: ④ Schedule GCP Activities on -gcp queue
+  gcp->>t: Poll -gcp queue, run Audience Demand & Comps
+  gcp-->>t: Return results (retries durably on 503 outage)
+  aws->>t: ⑤ Propose Release Schedule (ADK RequestConfirmation)
+  Note over t: Waits up to 24h for Release Approval (zero serverless compute)
+  op->>web: ⑥ Approve Release
+  web->>t: UpdateWorkflow (approve_release)
+  aws->>t: ⑦ Wake AgentCore, replay history, run aws_schedule_territory_release
+  aws-->>t: Complete Workflow with Release Brief
+  web-->>op: Render Release Brief & Schedule ID
+  end
+```
+
 ## Run it
 
 Prerequisites: Docker, Docker Compose, and `make`.
