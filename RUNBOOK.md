@@ -33,7 +33,7 @@ The Google ADK ReACT loop runs inside a single Temporal Workflow (`ReleaseInquir
 
 ### The code
 
-`internal/agent/workflow.go:167-218` (`code -g internal/agent/workflow.go:167`)
+[`internal/agent/workflow.go` lines 189–231](https://github.com/temporal-sa/temporal-demo-agent-across-clouds/blob/1167b08fb0e93bf8a0e64464616b6784f7bbd49a/internal/agent/workflow.go#L189-L231) (`code -g internal/agent/workflow.go:189`)
 
 ```go
 awsOpts := workflow.ActivityOptions{
@@ -88,7 +88,7 @@ Each tool call runs as an independent Temporal Activity backed by a [Retry Polic
 
 ### The code
 
-`internal/agent/workflow.go:159-165` (`code -g internal/agent/workflow.go:159`)
+[`internal/agent/workflow.go` lines 183–188](https://github.com/temporal-sa/temporal-demo-agent-across-clouds/blob/1167b08fb0e93bf8a0e64464616b6784f7bbd49a/internal/agent/workflow.go#L183-L188) (`code -g internal/agent/workflow.go:183`)
 
 ```go
 toolRetry := &temporal.RetryPolicy{
@@ -124,7 +124,7 @@ Before committing a Release Schedule, an operator must review the agent's cross-
 
 ### The code
 
-`internal/agent/workflow.go:220-226` and `120-154` (`code -g internal/agent/workflow.go:120`)
+[`internal/agent/workflow.go` lines 144–173](https://github.com/temporal-sa/temporal-demo-agent-across-clouds/blob/1167b08fb0e93bf8a0e64464616b6784f7bbd49a/internal/agent/workflow.go#L144-L173) and [lines 245–249](https://github.com/temporal-sa/temporal-demo-agent-across-clouds/blob/1167b08fb0e93bf8a0e64464616b6784f7bbd49a/internal/agent/workflow.go#L245-L249) (`code -g internal/agent/workflow.go:144`)
 
 ```go
 approvalToolset := tool.WithConfirmation(
@@ -149,7 +149,7 @@ nextMsg = googleadk.ConfirmationResponse(googleadk.ConfirmationDecision{
 
 - `tool.WithConfirmation` guarantees `aws_schedule_territory_release` never executes until confirmed.
 - `approvalTimeout` (24 hours) ensures abandoned approvals close cleanly instead of holding active storage indefinitely.
-- The Update validator (`internal/agent/workflow.go:88-96`) rejects duplicate or stale approvals with `409 Conflict` before mutating state.
+- The Update validator ([`internal/agent/workflow.go` lines 94–102](https://github.com/temporal-sa/temporal-demo-agent-across-clouds/blob/1167b08fb0e93bf8a0e64464616b6784f7bbd49a/internal/agent/workflow.go#L94-L102)) rejects duplicate or stale approvals with `409 Conflict` before mutating state.
 
 Docs: [Temporal Updates](https://docs.temporal.io/develop/go/message-passing#updates), [Approval Pattern](https://docs.temporal.io/design-patterns/approval)
 
