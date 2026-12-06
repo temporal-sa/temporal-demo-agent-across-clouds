@@ -10,6 +10,8 @@ Before a streaming platform launches a film or series (**Title**) in a country (
 2. Forecast viewer demand in **GCP**. Release ops checks pre-launch watchlist additions and trailer completion (**Audience Demand**) alongside opening-week benchmarks for similar titles in that genre and territory (**Comparable Performance**) to prioritize launches.
 3. Require human sign-off before committing the launch in **AWS**. An AI agent proposes a **Release Schedule** covering only cleared, QC-passed territories, then pauses for an operator's **Release Approval** before writing the schedule.
 
+![Release Operations web UI showing an agent workflow paused for Release Approval after completing AWS Bedrock AgentCore reasoning and GCP Cloud Run audience benchmark steps](docs/images/release-ops-ui.png)
+
 ## The problem
 
 Enterprise AI agents often need private data in more than one cloud, just like the AWS content/rights and GCP analytics split above. Without Temporal, letting one agent call tools in both clouds forces teams to expose private APIs across clouds, wire VPNs or cross-cloud gateways, and build custom checkpoint tables so downstream outages or human approval waits do not wipe out the agent's in-flight reasoning.
