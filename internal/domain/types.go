@@ -55,10 +55,12 @@ type StepRecord struct {
 	Region    string    `json:"region,omitempty"`
 	TaskQueue string    `json:"task_queue,omitempty"`
 	WorkerID  string    `json:"worker_id,omitempty"`
-	Status    string    `json:"status"` // "running", "completed", "awaiting_approval", "approved", "rejected", "failed"
-	Summary   string    `json:"summary,omitempty"`
-	Thinking  string    `json:"thinking,omitempty"`
-	Timestamp time.Time `json:"timestamp"`
+	Status       string    `json:"status"` // "running", "retrying", "completed", "awaiting_approval", "approved", "rejected", "failed"
+	Summary      string    `json:"summary,omitempty"`
+	Thinking     string    `json:"thinking,omitempty"`
+	RetryAttempt int32     `json:"retry_attempt,omitempty"`
+	RetryError   string    `json:"retry_error,omitempty"`
+	Timestamp    time.Time `json:"timestamp"`
 }
 
 type PendingApproval struct {

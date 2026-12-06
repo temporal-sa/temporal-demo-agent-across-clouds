@@ -302,6 +302,39 @@ func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName string
 		return nil, nil
 	}
 
+	afterTool := func(actx agent.Context, t tool.Tool, _ map[string]any, result map[string]any, toolErr error) (map[string]any, error) {
+		if t == nil || t.Name() == "adk_request_confirmation" {
+			return nil, nil
+		}
+		wctx, ok := googleadk.WorkflowContext(actx)
+		if !ok {
+			return nil, nil
+		}
+		if actx.Actions() != nil && actx.Actions().SkipSummarization {
+			return nil, nil
+		}
+		resp := result
+		if resp == nil && toolErr != nil {
+			resp = map[string]any{"error": toolErr.Error()}
+		}
+		if resp != nil {
+			if msg, ok := resp["error"].(string); ok && strings.Contains(strings.ToLower(msg), "requires confirmation") {
+				return nil, nil
+			}
+		}
+		// Update each tool's Memo entry as soon as its Activity completes,
+		// without waiting for sibling parallel tools in the same batch to finish.
+		if applyToolResponse(state, &genai.FunctionResponse{
+			ID:       actx.FunctionCallID(),
+			Name:     t.Name(),
+			Response: resp,
+		}, awsQueue, gcpQueue, workflow.Now(wctx)) {
+			state.UpdatedAt = workflow.Now(wctx)
+			_ = upsertInquiryMemo(wctx, *state)
+		}
+		return nil, nil
+	}
+
 	root, err := llmagent.New(llmagent.Config{
 		Name:                 "release_agent",
 		Description:          "Evaluates Title release readiness across AWS and GCP and schedules launches after Release Approval.",
@@ -311,6 +344,7 @@ func buildRunner(state *domain.InquiryMemo, awsQueue, gcpQueue, modelName string
 		Toolsets:             []tool.Toolset{approvalToolset},
 		BeforeModelCallbacks: []llmagent.BeforeModelCallback{beforeModel},
 		AfterModelCallbacks:  []llmagent.AfterModelCallback{afterModel},
+		AfterToolCallbacks:   []llmagent.AfterToolCallback{afterTool},
 		GenerateContentConfig: &genai.GenerateContentConfig{
 			ThinkingConfig: &genai.ThinkingConfig{
 				ThinkingLevel:   genai.ThinkingLevelMedium,

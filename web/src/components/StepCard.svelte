@@ -11,14 +11,18 @@
 
   function statusClass(status) {
     if (status === "running") return "running";
+    if (status === "retrying") return "retrying";
     if (status === "awaiting_approval") return "awaiting_approval";
     if (status === "rejected" || status === "failed") return "failed";
     return "completed";
   }
 
-  function statusLabel(status) {
-    if (status === "awaiting_approval") return "awaiting approval";
-    return status;
+  function statusLabel(step) {
+    if (step.status === "awaiting_approval") return "awaiting approval";
+    if (step.status === "retrying") {
+      return step.retry_attempt ? `retrying · attempt ${step.retry_attempt}` : "retrying";
+    }
+    return step.status;
   }
 </script>
 
@@ -32,12 +36,16 @@
       <span class="step-name">{step.label}</span>
     </div>
     <span class="status-pill {statusClass(step.status)}">
-      {statusLabel(step.status)}
+      {statusLabel(step)}
     </span>
   </div>
 
   {#if step.summary}
     <div class="step-summary">{step.summary}</div>
+  {/if}
+
+  {#if step.retry_error}
+    <div class="retry-detail">{step.retry_error}</div>
   {/if}
 
   {#if step.kind === "llm" && thinking}

@@ -37,9 +37,10 @@ type DialOptions struct {
 // DataSecurity holds the active client-side payload encryption codec and
 // external storage configuration resolved from environment variables.
 type DataSecurity struct {
-	Codec           converter.PayloadCodec
-	DataConverter   converter.DataConverter
-	ExternalStorage converter.ExternalStorage
+	Codec            converter.PayloadCodec
+	DataConverter    converter.DataConverter
+	FailureConverter converter.FailureConverter
+	ExternalStorage  converter.ExternalStorage
 }
 
 func LoadConfig(getenv func(string) string) Config {
@@ -85,7 +86,8 @@ func Dial(ctx context.Context, getenv func(string) string, logger *slog.Logger, 
 	}
 	cfg := LoadConfig(getenv)
 	sec := DataSecurity{
-		DataConverter: converter.GetDefaultDataConverter(),
+		DataConverter:    converter.GetDefaultDataConverter(),
+		FailureConverter: temporal.GetDefaultFailureConverter(),
 	}
 
 	opts, err := envconfig.LoadClientOptions(envconfig.LoadClientOptionsRequest{
@@ -114,10 +116,11 @@ func Dial(ctx context.Context, getenv func(string) string, logger *slog.Logger, 
 		opts.DataConverter = sec.DataConverter
 		// Encrypt Failure messages and stack traces into Failure.EncodedAttributes so
 		// application error strings never appear in plaintext in Workflow History.
-		opts.FailureConverter = temporal.NewDefaultFailureConverter(temporal.DefaultFailureConverterOptions{
+		sec.FailureConverter = temporal.NewDefaultFailureConverter(temporal.DefaultFailureConverterOptions{
 			DataConverter:          sec.DataConverter,
 			EncodeCommonAttributes: true,
 		})
+		opts.FailureConverter = sec.FailureConverter
 		logger.Info("ML-KEM-768 payload and failure encryption enabled", "key_id", codec.KeyID())
 	}
 

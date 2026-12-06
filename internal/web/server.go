@@ -12,6 +12,7 @@ import (
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/temporal-sa/temporal-demo-agent-across-clouds/internal/temporalcfg"
 )
@@ -46,6 +47,9 @@ func NewServer(deps ServerDeps) *Server {
 	if deps.Security.DataConverter == nil {
 		deps.Security.DataConverter = converter.GetDefaultDataConverter()
 	}
+	if deps.Security.FailureConverter == nil {
+		deps.Security.FailureConverter = temporal.GetDefaultFailureConverter()
+	}
 	s := &Server{
 		deps:       deps,
 		sessions:   newSessionManager(deps.SessionSecret, deps.TrustProxyHeader),
@@ -61,6 +65,13 @@ func (s *Server) dataConverter() converter.DataConverter {
 		return s.deps.Security.DataConverter
 	}
 	return converter.GetDefaultDataConverter()
+}
+
+func (s *Server) failureConverter() converter.FailureConverter {
+	if s.deps.Security.FailureConverter != nil {
+		return s.deps.Security.FailureConverter
+	}
+	return temporal.GetDefaultFailureConverter()
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

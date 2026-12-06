@@ -27,6 +27,7 @@ import (
 )
 
 type PendingRetryView struct {
+	ActivityID   string    `json:"activity_id"`
 	ActivityName string    `json:"activity_name"`
 	Cloud        string    `json:"cloud"`
 	Attempt      int32     `json:"attempt"`
@@ -506,14 +507,48 @@ func (s *Server) buildInquiryView(wfID, runID string, desc *workflowservice.Desc
 		if ts := pa.GetScheduledTime(); ts != nil {
 			scheduled = ts.AsTime()
 		}
+		lastErr := ""
+		if lf := pa.GetLastFailure(); lf != nil {
+			if decoded := s.failureConverter().FailureToError(lf); decoded != nil {
+				var appErr *temporal.ApplicationError
+				if errors.As(decoded, &appErr) && appErr.Message() != "" {
+					lastErr = appErr.Message()
+				} else {
+					lastErr = decoded.Error()
+				}
+			} else {
+				lastErr = lf.GetMessage()
+			}
+		}
 		retries = append(retries, PendingRetryView{
+			ActivityID:   pa.GetActivityId(),
 			ActivityName: name,
 			Cloud:        cloud,
 			Attempt:      pa.GetAttempt(),
 			State:        strings.ToLower(strings.TrimPrefix(pa.GetState().String(), "PENDING_ACTIVITY_STATE_")),
-			LastError:    pa.GetLastFailure().GetMessage(),
+			LastError:    lastErr,
 			ScheduledAt:  scheduled,
 		})
+	}
+
+	// Overlay live retry attempts from DescribeWorkflowExecution onto matching
+	// running tool steps so each retrying step card reflects its status inline.
+	if len(retries) > 0 && len(memo.Steps) > 0 {
+		matched := make([]bool, len(memo.Steps))
+		for _, retry := range retries {
+			for i := range memo.Steps {
+				if matched[i] || memo.Steps[i].Kind != "tool" || memo.Steps[i].Status != "running" {
+					continue
+				}
+				if memo.Steps[i].ToolName == retry.ActivityName {
+					memo.Steps[i].Status = "retrying"
+					memo.Steps[i].RetryAttempt = retry.Attempt
+					memo.Steps[i].RetryError = retry.LastError
+					matched[i] = true
+					break
+				}
+			}
+		}
 	}
 
 	startedAt := info.GetStartTime().AsTime()

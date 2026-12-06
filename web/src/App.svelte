@@ -293,7 +293,7 @@
         </div>
 
         {#if activeInquiry.pending_retries?.length > 0}
-          {#each activeInquiry.pending_retries as retry (retry.activity_name)}
+          {#each activeInquiry.pending_retries as retry (retry.activity_id || `${retry.activity_name}-${retry.scheduled_at}`)}
             <div class="retry-card">
               <div class="retry-head">
                 <span class="cloud-badge {retry.cloud}">
