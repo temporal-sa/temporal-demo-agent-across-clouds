@@ -1,0 +1,73 @@
+services:
+  temporal:
+    image: temporalio/temporal:1.10.1
+    command: server start-dev --ip 0.0.0.0 --ui-port 8233 --ui-ip 0.0.0.0 --log-level warn
+    ports:
+      - "7233:7233"
+      - "8233:8233"
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  aws-worker:
+    build:
+      context: .
+      dockerfile: docker/aws-worker.Dockerfile
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-agent-across-clouds}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_GEMINI_BASE_URL: ${GOOGLE_GEMINI_BASE_URL:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+      DEMO_STUB_LLM: ${DEMO_STUB_LLM:-false}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      PORT: "8080"
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+  gcp-worker:
+    build:
+      context: .
+      dockerfile: docker/gcp-worker.Dockerfile
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-agent-across-clouds}
+      TEMPORAL_GCP_TASK_QUEUE: ${TEMPORAL_GCP_TASK_QUEUE:-}
+      CLOUD_RUN_REGION: ${CLOUD_RUN_REGION:-us-central1}
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_TASK_QUEUE: ${TEMPORAL_TASK_QUEUE:-agent-across-clouds}
+      TEMPORAL_GCP_TASK_QUEUE: ${TEMPORAL_GCP_TASK_QUEUE:-}
+      TEMPORAL_UI_URL: ${TEMPORAL_UI_URL:-http://localhost:8233}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+      SESSION_SECRET: ${SESSION_SECRET:-local-dev-session-secret}
+      TRUST_PROXY_AUTH_HEADERS: "false"
+      PORT: "8080"
+      STATIC_DIR: /srv/web
+    depends_on:
+      temporal:
+        condition: service_healthy
+
+  test:
+    build:
+      context: .
+      dockerfile: docker/aws-worker.Dockerfile
+      target: test
+    profiles:
+      - test
