@@ -147,10 +147,3 @@ Optional security and large-payload features (all env-configured in `.env.exampl
 - When either option is enabled, `web` exposes a Temporal Codec Server at `/codec` (`converter.NewPayloadHTTPHandler`) that enforces Temporal Cloud JWT verification (`https://login.tmprl.cloud/.well-known/jwks.json`) and `X-Namespace` authorization.
 
 Resetting, running tests, and deploying `gcp-worker` to Cloud Run: [RUNBOOK.md](RUNBOOK.md) and [deploy/cloudrun/README.md](deploy/cloudrun/README.md).
-
-## Notes
-
-- **Single Go `web` component:** By owner choice, `web` serves both `/api/*` and the built Svelte SPA from `/srv/web` via `os.DirFS` (not embedded in the binary), waiving the separate-nginx-component baseline.
-- **Starfield animation:** By owner choice, the animated starfield omits `prefers-reduced-motion` overrides and pause controls; all foreground panels use opaque backgrounds.
-- **Fonts:** `web/public/fonts/` bundles Manrope and Noto Sans Mono under the SIL Open Font License (see the `OFL-*.txt` files beside them).
-- **Domain glossary and ADR:** See [GLOSSARY.md](GLOSSARY.md) and [docs/adr/0001-two-cloud-worker-topology.md](docs/adr/0001-two-cloud-worker-topology.md).
